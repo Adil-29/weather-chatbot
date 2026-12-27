@@ -1,41 +1,47 @@
 # Weather Chatbot
 
-Ask questions in the terminal about the data saved by the Weather Tracker.
-Uses Ollama for the LLM.
+A terminal chatbot that answers questions about the data saved by my
+Weather Tracker project. It uses Ollama with the `llama3.2` model.
 
 ## Setup
-1. Run the Weather Tracker first, and keep its folder next to this one.
-2. Install:
+1. Run the Weather Tracker first to create the JSON files.
+2. Install Ollama from https://ollama.com/download, then run:
 
-       python -m venv .venv
-       source .venv/bin/activate     # Windows: .venv\Scripts\activate
+       ollama pull llama3.2
+
+3. Create the Python environment:
+
+       conda create -n weatherbot python=3.12 -y
+       conda activate weatherbot
        pip install -r requirements.txt
 
-3. Copy `.env.example` to `.env` and paste your key from
-   <https://ollama.com/settings/keys> after `OLLAMA_API_KEY=`.
-   `.env` is ignored by Git.
-4. Run `python chatbot.py`
+4. Copy `.env.example` to `.env` and set:
 
-## Use
+       OLLAMA_HOST=http://localhost:11434
+       OLLAMA_MODEL=llama3.2
+       WEATHER_DATA_DIR=C:/path/to/weather-tracker/output/data
 
-    You: Which city had the most rain?
-    You: And how warm was it there?
-    You: /advice New York
-    You: quit
+## Run
 
-## Cost
-Ollama Cloud bills per token. The printed cost is an estimate from the prices in
-`.env`; update them if you change model. It ignores cached-input discounts, and
-failed requests that returned no token count are not included.
-The whole weather data and chat history are sent with every question, so the
-input tokens grow as you chat.
+    python chatbot.py
 
-## Run locally for free (no key)
-Install Ollama, run `ollama pull gpt-oss:20b` (needs about 16 GB of memory), and set
-`OLLAMA_HOST=http://localhost:11434` in `.env`. Cost then shows $0.
+## Example questions
 
-## Files
-`chatbot.py` chat loop and history, `llm.py` streaming and tokens, `advice.py`
-Pydantic check, `weather.py` data loading, `decorators.py` from the Weather Tracker.
+    Which city had the most rain?
+    /advice London
+    quit
 
-`git log --oneline` shows each step.
+## Features
+- Remembers chat history
+- Streams the answer as it is generated
+- `/advice <city>` returns JSON checked with Pydantic
+- Shows tokens used and cost ($0 for a local model)
+- Retries temporary API errors
+
+## Using Ollama Cloud instead
+Set `OLLAMA_HOST=https://ollama.com`, choose a cloud model, and add
+`OLLAMA_API_KEY` and token prices to `.env`. This needs usage credits.
+Never commit `.env`.
+
+## Limitations
+Answers use past weather, not forecasts, and a small model can make mistakes.S
