@@ -1,9 +1,11 @@
+import re
 import os
 
 import httpx
 from ollama import Client, ResponseError
 
 from decorators import retry
+from tools import get_current_datetime
 
 
 class TransientError(Exception):
@@ -25,25 +27,40 @@ class LLM:
 
     @retry(times=3, delay=2, exceptions=(TransientError,))
     def chat(self, messages, usage, show=False, schema=None):
-        """Stream a reply, add its token counts to `usage`, and return the text."""
+        """Stream a reply, running any tool the model asks for."""
+        messages = list(messages)  # don't change the chat history
         parts = []
+        wants_time = re.search(r"\b(date|time|today)\b", messages[-1]["content"].lower())
         try:
-            stream = self.client.chat(
-                model=self.model, messages=messages, stream=True, format=schema,
-                options=None if self.is_cloud else {"num_ctx": 8192},
-            )
-            for chunk in stream:
-                text = chunk.message.content or ""
-                parts.append(text)
-                if show:
-                    print(text, end="", flush=True)
-                if chunk.done:
-                    usage["input"] += chunk.prompt_eval_count or 0
-                    usage["output"] += chunk.eval_count or 0
+            for _ in range(3):  # limit repeated tool calls
+                calls, said = [], ""
+                stream = self.client.chat(
+                    model=self.model, messages=messages, stream=True, format=schema,
+                    tools=[get_current_datetime] if schema is None and wants_time else None,
+                    options=None if self.is_cloud else {"num_ctx": 8192, "temperature": 0},
+                )
+                for chunk in stream:
+                    text = chunk.message.content or ""
+                    said += text
+                    parts.append(text)
+                    calls += chunk.message.tool_calls or []
+                    if show:
+                        print(text, end="", flush=True)
+                    if chunk.done:
+                        usage["input"] += chunk.prompt_eval_count or 0
+                        usage["output"] += chunk.eval_count or 0
+                if not calls:
+                    break
+                messages.append({"role": "assistant", "content": said, "tool_calls": calls})
+                for call in calls:
+                    name = call.function.name
+                    result = get_current_datetime() if name == "get_current_datetime" else "Unknown tool"
+                    if show:
+                        print(f"[tool used: {name}] ", end="", flush=True)
+                    messages.append({"role": "tool", "tool_name": name, "content": result})
         except (ResponseError, httpx.TransportError, ConnectionError) as error:
             status = getattr(error, "status_code", None)
             permanent = status is not None and 400 <= status < 500 and status != 429
-            # Never retry once text is on screen, or it would print twice.
             if permanent or (show and any(parts)):
                 raise
             raise TransientError(error) from error

@@ -15,8 +15,9 @@ def main():
     cities = load_weather(os.getenv("WEATHER_DATA_DIR", "../weather-tracker/output/data"))
     llm = LLM()
     history = [{"role": "system", "content":
-                "You are a helpful weather assistant. Answer from the data below, which is past "
-                "weather, not a forecast. If it cannot answer the question, say so.\n"
+                               "You are a helpful weather assistant. Always answer the user's exact question. "
+                "For the current date or time, call get_current_datetime and reply with its result. "
+                "For weather questions, use the saved past data below and do not call tools.\n"
                 + build_context(cities)}]
     total_cost = 0.0
     print(f"Weather chatbot ({llm.model}). Ask a question, /advice <city>, or 'quit'.")
